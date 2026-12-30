@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Echo Recall</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e293b">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; min-height: 100vh;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #1e293b; border-bottom: 1px solid #334155;
+    }
+    header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      background: #334155; color: #cbd5e1; border: none; padding: 6px 12px;
+      border-radius: 6px; font-size: 0.9rem; cursor: pointer;
+    }
+    .tab-btn.active { background: #3b82f6; color: #fff; font-weight: 600; }
+    main { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 12px; max-width: 500px; margin: 0 auto; width: 100%; }
+    .hidden { display: none !important; }
+    .stats {
+      display: flex; justify-content: space-around; align-items: center;
+      background: #1e293b; padding: 14px; border-radius: 12px; position: relative;
+    }
+    .stat { text-align: center; }
+    .stat .val { font-size: 1.8rem; font-weight: 700; display: block; }
+    .stat .lbl { font-size: 0.8rem; color: #94a3b8; }
+    #undoBtn {
+      position: absolute; top: 8px; right: 8px; background: transparent;
+      color: #64748b; border: 1px solid #334155; border-radius: 6px;
+      padding: 4px 8px; font-size: 0.75rem; cursor: pointer;
+    }
+    #undoBtn:disabled { opacity: 0.3; }
+    .big-btns { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+    .action-btn {
+      flex: 1; min-height: 120px; border: none; border-radius: 16px;
+      font-size: 2rem; font-weight: 700; color: white; cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+    .action-btn:active { transform: scale(0.97); }
+    .btn-success { background: #16a34a; }
+    .btn-fail { background: #dc2626; }
+    .row { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.85rem; color: #94a3b8; }
+    input, select {
+      background: #1e293b; color: #fff; border: 1px solid #334155;
+      padding: 12px; border-radius: 10px; font-size: 1rem; width: 100%;
+    }
+    .bottom-btns { display: flex; gap: 10px; }
+    .sec-btn {
+      flex: 1; padding: 14px; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 600; cursor: pointer; color: #fff;
+    }
+    .btn-save { background: #2563eb; }
+    .btn-end { background: #475569; }
+    .status {
+      text-align: center; font-size: 0.85rem; color: #94a3b8; min-height: 20px;
+    }
+    .queue-badge {
+      background: #f59e0b; color: #000; padding: 8px 12px; border-radius: 8px;
+      font-size: 0.85rem; font-weight: 600; text-align: center; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Echo Recall</h1>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('live')">Na żywo</button>
+      <button class="tab-btn" onclick="switchTab('manual')">Ręcznie</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="queueBanner" class="queue-badge hidden" onclick="flushQueue()"></div>
+
+    <!-- TRYB NA ŻYWO -->
+    <section id="liveTab" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+      <div class="stats">
+        <button id="undoBtn" onclick="undo()" disabled>↩ Cofnij</button>
+        <div class="stat"><span class="val" id="liveTotal">0</span><span class="lbl">Próby</span></div>
+        <div class="stat"><span class="val" id="liveSuccess">0</span><span class="lbl">Sukcesy</span></div>
+        <div class="stat"><span class="val" id="livePct">0%</span><span class="lbl">Skuteczność</span></div>
+      </div>
+
+      <div class="row">
+        <select id="liveCondition">
+          <option value="Na smyczy">Na smyczy</option>
+          <option value="Długa linka">Długa linka</option>
+          <option value="Luzem">Luzem</option>
+          <option value="Rozproszenia">Rozproszenia</option>
+        </select>
+      </div>
+
+      <div class="big-btns">
+        <button class="action-btn btn-success" onclick="addResult(1)">SUKCES</button>
+        <button class="action-btn btn-fail" onclick="addResult(0)">PORAŻKA</button>
+      </div>
+
+      <div class="bottom-btns">
+        <button class="sec-btn btn-save" onclick="syncLive(false)">Wyślij do Today</button>
+        <button class="sec-btn btn-end" onclick="syncLive(true)">Zakończ dzień</button>
+      </div>
+    </section>
+
+    <!-- TRYB RĘCZNY -->
+    <section id="manualTab" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="row">
+        <label>Data treningu</label>
+        <input type="date" id="manualDate">
+      </div>
+      <div class="row">
+        <label>Liczba prób</label>
+        <input type="number" id="manualAttempts" min="1" inputmode="numeric" placeholder="np. 10">
+      </div>
+      <div class="row">
+        <label>Liczba sukcesów</label>
+        <input type="number" id="manualSuccesses" min="0" inputmode="numeric" placeholder="np. 8">
+      </div>
+      <div class="row">
+        <label>Warunek</label>
+        <select id="manualCondition">
+          <option value="Na smyczy">Na smyczy</option>
+          <option value="Długa linka">Długa linka</option>
+          <option value="Luzem">Luzem</option>
+          <option value="Rozproszenia">Rozproszenia</option>
+        </select>
+      </div>
+      <button class="sec-btn btn-save" onclick="saveManual()">Zapisz w Recalls</button>
+    </section>
+
+    <div class="status" id="statusMsg">Gotowy</div>
+  </main>
+
+  <script>
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw46NuWiV7TFcWQRR30w7EQttDSw9lA-65v-f62awYX2_b0515bEiIdUhsMV7RgI6v8/exec';
+
+    let session = JSON.parse(localStorage.getItem('echo_session') || '[]');
+    let queue = JSON.parse(localStorage.getItem('echo_queue') || '[]');
+
+    document.getElementById('manualDate').value = new Date().toISOString().split('T')[0];
+
+    function updateUI() {
+      const total = session.length;
+      const succ = session.reduce((a, b) => a + b, 0);
+      const pct = total > 0 ? Math.round((succ / total) * 100) : 0;
+      document.getElementById('liveTotal').textContent = total;
+      document.getElementById('liveSuccess').textContent = succ;
+      document.getElementById('livePct').textContent = pct + '%';
+      document.getElementById('undoBtn').disabled = total === 0;
+
+      const qBanner = document.getElementById('queueBanner');
+      if (queue.length > 0) {
+        qBanner.classList.remove('hidden');
+        qBanner.textContent = `Oczekuje w kolejce offline: ${queue.length} (dotknij, aby wysłać)`;
+      } else {
+        qBanner.classList.add('hidden');
+      }
+    }
+
+    function setStatus(msg) {
+      document.getElementById('statusMsg').textContent = msg;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach((b, i) => {
+        b.classList.toggle('active', (tab === 'live' && i === 0) || (tab === 'manual' && i === 1));
+      });
+      document.getElementById('liveTab').classList.toggle('hidden', tab !== 'live');
+      document.getElementById('manualTab').classList.toggle('hidden', tab !== 'manual');
+    }
+
+    function addResult(val) {
+      session.push(val);
+      localStorage.setItem('echo_session', JSON.stringify(session));
+      if (navigator.vibrate) navigator.vibrate(val ? 30 : [30, 40, 30]);
+      setStatus(val ? 'Dodano: SUKCES' : 'Dodano: PORAŻKA');
+      updateUI();
+    }
+
+    function undo() {
+      if (session.length === 0) return;
+      session.pop();
+      localStorage.setItem('echo_session', JSON.stringify(session));
+      setStatus('Cofnięto ostatni wpis');
+      updateUI();
+    }
+
+    async function sendPayload(payload) {
+      if (!navigator.onLine) throw new Error('offline');
+      // text/plain omija problemy CORS z Google Apps Script
+      const res = await fetch(SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    async function syncLive(finalize) {
+      if (session.length === 0 && !finalize) {
+        setStatus('Brak nowych kliknięć do wysłania');
+        return;
+      }
+      const payload = {
+        action: session.length > 0 ? 'sync_live' : 'finalize_day',
+        results: session,
+        condition: document.getElementById('liveCondition').value,
+        finalize: finalize
+      };
+
+      setStatus('Wysyłanie...');
+      try {
+        await sendPayload(payload);
+        session = [];
+        localStorage.setItem('echo_session', '[]');
+        setStatus(finalize ? 'Zakończono dzień i zapisano!' : 'Wysłano do Today!');
+      } catch (e) {
+        queue.push(payload);
+        localStorage.setItem('echo_queue', JSON.stringify(queue));
+        session = [];
+        localStorage.setItem('echo_session', '[]');
+        setStatus('Brak zasięgu – zapisano w kolejce offline');
+      }
+      updateUI();
+    }
+
+    async function saveManual() {
+      const date = document.getElementById('manualDate').value;
+      const attempts = Number(document.getElementById('manualAttempts').value);
+      const successes = Number(document.getElementById('manualSuccesses').value);
+      const condition = document.getElementById('manualCondition').value;
+
+      if (!date || attempts < 1 || successes < 0 || successes > attempts) {
+        setStatus('Sprawdź poprawność danych');
+        return;
+      }
+
+      const payload = { action: 'manual_entry', date, attempts, successes, condition };
+      setStatus('Zapisywanie...');
+      try {
+        await sendPayload(payload);
+        document.getElementById('manualAttempts').value = '';
+        document.getElementById('manualSuccesses').value = '';
+        setStatus('Zapisano wpis w Recalls!');
+      } catch (e) {
+        queue.push(payload);
+        localStorage.setItem('echo_queue', JSON.stringify(queue));
+        setStatus('Brak zasięgu – wpis dodany do kolejki offline');
+      }
+      updateUI();
+    }
+
+    async function flushQueue() {
+      if (queue.length === 0) return;
+      setStatus('Wysyłanie kolejki offline...');
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          await sendPayload(item);
+        } catch (e) {
+          remaining.push(item);
+        }
+      }
+      queue = remaining;
+      localStorage.setItem('echo_queue', JSON.stringify(queue));
+      setStatus(queue.length === 0 ? 'Wszystkie zaległe dane wysłane!' : 'Nadal brak zasięgu');
+      updateUI();
+    }
+
+    window.addEventListener('online', flushQueue);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    updateUI();
+  </script>
+</body>
+</html>
